@@ -1,0 +1,62 @@
+name: Nutrio browser smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [index.html, vision-worker.mjs, diagnostics.html, .github/workflows/nutrio-check.yml]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Check web interface and live API
+        shell: bash
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/nutrio-http.log 2>&1 &
+          python - <<'PY'
+          import time
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              page=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+              errors=[]
+              page.on('pageerror',lambda e: errors.append(str(e)))
+              page.goto('http://127.0.0.1:8765/index.html')
+              page.wait_for_selector('#nav button')
+              for route in ['library','vision','calendar','profile','home']:
+                  page.locator('#nav [data-go="'+route+'"]').click()
+              page.locator('#nav [data-go="library"]').click()
+              assert '60 przepisów' in page.locator('#resultCount').inner_text()
+              page.fill('#search','kurczak')
+              assert page.locator('#results .meal').count()>0
+              page.locator('[data-action="productOpen"]').first.click()
+              page.fill('#productQuery','3017620422003')
+              page.click('#productSearch')
+              page.wait_for_function("document.querySelector('#productSearch')?.disabled===false",timeout=30000)
+              print('Live product lookup:',page.locator('#productStatus').inner_text())
+              count=page.locator('[data-action="productDetail"]').count()
+              if count:
+                  page.locator('[data-action="productDetail"]').first.click()
+                  page.click('[data-action="productSave"]')
+              else:
+                  assert page.locator('#productResults a').count()>0
+              assert not errors,errors
+              print('PASS: navigation, library and product lookup response handling')
+              page.goto('http://127.0.0.1:8765/diagnostics.html')
+              page.wait_for_function("document.getElementById('files').dataset.state!=='pending' && !!document.getElementById('files').dataset.state")
+              assert page.locator('#files').get_attribute('data-state')=='ok'
+              page.click('#products')
+              page.wait_for_function("document.getElementById('products').disabled===false",timeout=60000)
+              print(page.locator('#barcode').inner_text())
+              print(page.locator('#search').inner_text())
+              assert not errors,errors
+              b.close()
+          PY
