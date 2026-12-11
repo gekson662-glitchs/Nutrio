@@ -76,11 +76,113 @@ async function decodeFoodImage(f){if(typeof createImageBitmap==='function'){try{
 function resizeFoodImage(image,max,q){const c=document.createElement('canvas'),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height,scale=Math.min(1,max/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)}
 function updateVisionButton(){if($('#vanalyze'))$('#vanalyze').disabled=!visionImage||visionBusy}
 function updateVisionNutrients(){if(!$('#vnutri'))return;let tags=nutrientTags({ingredients:$('#ving').value});$('#vnutri').innerHTML=`<div class="card stack"><h3>Informacje o składnikach odżywczych</h3>${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:'<p class="muted">Wpisz rzeczywiste składniki, aby zobaczyć możliwe źródła białka, węglowodanów, tłuszczów, witamin i minerałów.</p>'}<p class="note">To informacje orientacyjne o składnikach, nie wyliczenie ilości.</p></div>`}
+async function readVision(f){if(!f)return;clearVision();const epoch=visionEpoch;updateVisionButton();$('#vstatus').dataset.state='busy';$('#vname').value='';$('#ving').value='';updateVisionNutrients();$('#vstatus').textContent='Przygotowuję zdjęcie…';$('#vpreview').innerHTML='<div class="inner">Wczytywanie…</div>';try{if(f.size>30000000)throw Error('Zdjęcie przekracza 30 MB. Wybierz mniejszą kopię JPEG.');let d=await decodeFoodImage(f);try{if(epoch!==visionEpoch||!$('#vpreview'))return;visionImage=resizeFoodImage(d.image,720,.78);visionThumb=resizeFoodImage(d.image,280,.60);if(!validThumb(visionThumb))visionThumb=resizeFoodImage(d.image,180,.45);if(!validThumb(visionThumb))visionThumb='';$('#vpreview').innerHTML=`<img alt="Zdjęcie posiłku" src="${visionImage}">`;$('#vclear').hidden=false;$('#vstatus').dataset.state='ready';$('#vstatus').textContent='Zdjęcie gotowe. Dotknij „Rozpoznaj zdjęcie”.';updateVisionButton();checkVisionConnection(epoch)}finally{d.dispose()}}catch(e){if(epoch===visionEpoch&&$('#vstatus')){$('#vstatus').dataset.state='error';$('#vstatus').textContent=e.message||'Nie można otworzyć zdjęcia.';$('#vpreview').innerHTML='<div class="inner">Wybierz inne zdjęcie</div>'}}}
+const foodTranslations = Object.fromEntries(`apple_pie|Szarlotka
+baby_back_ribs|Żeberka
+baklava|Baklawa
+beef_carpaccio|Carpaccio wołowe
+beef_tartare|Tatar wołowy
+beet_salad|Sałatka z buraków
+beignets|Pączki beignets
+bibimbap|Bibimbap
+bread_pudding|Pudding chlebowy
+breakfast_burrito|Burrito śniadaniowe
+bruschetta|Bruschetta
+caesar_salad|Sałatka Cezar
+cannoli|Cannoli
+caprese_salad|Sałatka caprese
+carrot_cake|Ciasto marchewkowe
+ceviche|Ceviche
+cheesecake|Sernik
+cheese_plate|Deska serów
+chicken_curry|Kurczak curry
+chicken_quesadilla|Quesadilla z kurczakiem
+chicken_wings|Skrzydełka z kurczaka
+chocolate_cake|Ciasto czekoladowe
+chocolate_mousse|Mus czekoladowy
+churros|Churros
+clam_chowder|Zupa z małży
+club_sandwich|Kanapka klubowa
+crab_cakes|Kotlety krabowe
+creme_brulee|Crème brûlée
+croque_madame|Croque madame
+cup_cakes|Babeczki
+deviled_eggs|Jajka faszerowane
+donuts|Pączki
+dumplings|Pierożki
+edamame|Edamame
+eggs_benedict|Jajka po benedyktyńsku
+escargots|Ślimaki
+falafel|Falafel
+filet_mignon|Filet wołowy
+fish_and_chips|Ryba z frytkami
+foie_gras|Foie gras
+french_fries|Frytki
+french_onion_soup|Zupa cebulowa
+french_toast|Tosty francuskie
+fried_calamari|Smażone kalmary
+fried_rice|Smażony ryż
+frozen_yogurt|Mrożony jogurt
+garlic_bread|Pieczywo czosnkowe
+gnocchi|Gnocchi
+greek_salad|Sałatka grecka
+grilled_cheese_sandwich|Tost z serem
+grilled_salmon|Grillowany łosoś
+guacamole|Guacamole
+gyoza|Pierożki gyoza
+hamburger|Hamburger
+hot_and_sour_soup|Zupa ostro-kwaśna
+hot_dog|Hot dog
+huevos_rancheros|Huevos rancheros
+hummus|Hummus
+ice_cream|Lody
+lasagna|Lasagne
+lobster_bisque|Zupa z homara
+lobster_roll_sandwich|Kanapka z homarem
+macaroni_and_cheese|Makaron z serem
+macarons|Makaroniki
+miso_soup|Zupa miso
+mussels|Małże
+nachos|Nachos
+omelette|Omlet
+onion_rings|Krążki cebulowe
+oysters|Ostrygi
+pad_thai|Pad thai
+paella|Paella
+pancakes|Placuszki
+panna_cotta|Panna cotta
+peking_duck|Kaczka po pekińsku
+pho|Zupa pho
+pizza|Pizza
+pork_chop|Kotlet wieprzowy
+poutine|Poutine
+prime_rib|Pieczona wołowina
+pulled_pork_sandwich|Kanapka z szarpaną wieprzowiną
+ramen|Ramen
+ravioli|Ravioli
+red_velvet_cake|Tort red velvet
+risotto|Risotto
+samosa|Samosa
+sashimi|Sashimi
+scallops|Przegrzebki
+seaweed_salad|Sałatka z wodorostów
+shrimp_and_grits|Krewetki z kaszką kukurydzianą
+spaghetti_bolognese|Spaghetti bolognese
+spaghetti_carbonara|Spaghetti carbonara
+spring_rolls|Sajgonki
+steak|Stek
+strawberry_shortcake|Ciasto truskawkowe
+sushi|Sushi
+tacos|Tacos
+takoyaki|Takoyaki
+tiramisu|Tiramisu
+tuna_tartare|Tatar z tuńczyka
+waffles|Gofry`.split('\n').map(line=>line.split('|')));
 function foodLabel(label){let k=String(label).toLowerCase().trim().replace(/[ -]+/g,'_');return foodTranslations[k]||String(label).replace(/_/g,' ').slice(0,120)}
 function showVisionChoices(rows){let target=$('#vchoices');target.replaceChildren();let h=document.createElement('h3');h.textContent='Możliwe potrawy';target.append(h);for(let r of rows.slice(0,5)){if(typeof r.label!=='string')continue;let name=foodLabel(r.label),btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent=name;btn.setAttribute('aria-pressed','false');btn.addEventListener('click',()=>{target.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));$('#vname').value=name;$('#vstatus').textContent='Wybrano: '+name+'. Dopisz rzeczywiste składniki i sprawdź nazwę przed zapisem.'});target.append(btn)}let note=document.createElement('p');note.className='note';note.textContent='To propozycje, nie pewne rozpoznanie. Model zawsze wybiera spośród znanych klas — również dla nietypowego zdjęcia. Jeżeli żadna nie pasuje, wpisz własną nazwę.';target.append(note)}
 function finishVision(){clearTimeout(visionTimer);visionBusy=false;if($('#vcancel'))$('#vcancel').hidden=true;updateVisionButton()}
 function cancelVision(){visionEpoch++;stopVisionWorker();if($('#vcancel'))$('#vcancel').hidden=true;if($('#vstatus'))$('#vstatus').textContent='Analiza anulowana. Możesz spróbować ponownie.';updateVisionButton()}
-function analyzeVision(){let v=$('#vstatus');if(!visionImage||visionBusy)return;if(!/^https?:$/.test(location.protocol)||typeof Worker!=='function')return v.textContent='Otwórz stronę przez serwer w aktualnej przeglądarce.';let epoch=++visionEpoch;stopVisionWorker();visionBusy=true;$('#vchoices').replaceChildren();$('#vcancel').hidden=false;updateVisionButton();v.dataset.state='busy';v.textContent='Uruchamianie lokalnego modelu…';try{if(!visionWorker)visionWorker=new Worker('/vision-worker.mjs',{type:'module'});const worker=visionWorker;const current=()=>epoch===visionEpoch&&worker===visionWorker&&!!$('#vstatus');function fail(reason){if(!current())return;stopVisionWorker();v.dataset.state='error';v.textContent='Nie udało się uruchomić AI. '+(typeof reason==='string'?reason.slice(0,200)+' ':'')+'Sprawdź internet, spróbuj w Safari/Chrome lub wpisz nazwę ręcznie.';finishVision()}worker.onerror=e=>{e.preventDefault();fail()};worker.onmessage=({data:m})=>{if(!current()||m.id!==epoch)return;if(m.type==='loading')v.textContent='Ładowanie wybranego modelu…';else if(m.type==='download')v.textContent='Pobieranie modelu: '+Math.max(0,Math.min(100,m.percent))+'%';else if(m.type==='ready'||m.type==='analyzing')v.textContent='Rozpoznawanie na urządzeniu…';else if(m.type==='error')fail(m.reason);else if(m.type==='result'){if(!Array.isArray(m.rows)||!m.rows.length)return fail();showVisionChoices(m.rows);v.dataset.state='ready';v.textContent='Analiza zakończona. Wybierz pasującą potrawę lub wpisz własną.';finishVision()}};visionTimer=setTimeout(fail,360000);const raw=atob(visionImage.split(',')[1]);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));worker.postMessage({id:epoch,mode:$('#vmodel').value,image:new Blob([bytes],{type:'image/jpeg'})})}catch(e){stopVisionWorker();v.textContent='Nie można uruchomić lokalnego AI w tej przeglądarce.';finishVision()}}
+function analyzeVision(){let v=$('#vstatus');if(!visionImage||visionBusy)return;if(!/^https?:$/.test(location.protocol)||typeof Worker!=='function')return v.textContent='Otwórz stronę przez serwer w aktualnej przeglądarce.';let epoch=++visionEpoch;stopVisionWorker();visionBusy=true;$('#vchoices').replaceChildren();$('#vcancel').hidden=false;updateVisionButton();v.dataset.state='busy';v.textContent='Uruchamianie lokalnego modelu…';try{if(!visionWorker)visionWorker=new Worker('/vision-worker.mjs',{type:'module'});const worker=visionWorker;const current=()=>epoch===visionEpoch&&worker===visionWorker&&!!$('#vstatus');function fail(reason){if(!current())return;stopVisionWorker();v.dataset.state='error';v.textContent='Nie udało się uruchomić AI. '+(typeof reason==='string'?reason.slice(0,200)+' ':'')+'Sprawdź internet, spróbuj w Safari/Chrome lub wpisz nazwę ręcznie.';finishVision()}worker.onerror=e=>{e.preventDefault();fail()};worker.onmessage=({data:m})=>{if(!current()||m.id!==epoch)return;if(m.type==='loading')v.textContent='Ładowanie wybranego modelu…';else if(m.type==='download')v.textContent='Pobieranie modelu: '+Math.max(0,Math.min(100,m.percent))+'%';else if(m.type==='ready'||m.type==='analyzing')v.textContent='Rozpoznawanie na urządzeniu…';else if(m.type==='error')fail(m.reason);else if(m.type==='result'){if(!Array.isArray(m.rows)||!m.rows.length)return fail();showVisionChoices(m.rows);v.dataset.state='ready';v.textContent='Analiza zakończona. Wybierz pasującą potrawę lub wpisz własną.';finishVision()}};visionTimer=setTimeout(fail,360000);const raw=atob(visionImage.split(',')[1]);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));worker.postMessage({id:epoch,mode:$('#vmodel').value,image:new Blob([bytes],{type:'image/jpeg'})})}catch(e){stopVisionWorker();v.dataset.state='error';v.textContent='Nie można uruchomić lokalnego AI w tej przeglądarce.';finishVision()}}
 function mealDetail(m){modal(m.name,`<div class="stack">${validThumb(m.photo)?`<img class="mealphoto" alt="Zdjęcie posiłku" src="${esc(m.photo)}">`:''}<p>${esc(m.slot)} · ${fmt(m.date,{day:'numeric',month:'long'})}</p><p>${esc(m.ingredients||'Brak wpisanych składników')}</p>${/^\d{8,14}$/.test(m.productCode||'')?`<p>${esc(m.productBrand||'')} · kod ${esc(m.productCode)}</p><a href="https://world.openfoodfacts.org/product/${esc(m.productCode)}" target="_blank" rel="noopener noreferrer">Źródło produktu: Open Food Facts</a>`:''}<h3>Możliwe składniki odżywcze</h3><div class="tags">${nutrientTags(m).map(t=>`<span class="tag">${esc(t)}</span>`).join('')||'<span class="tag">Nie określono</span>'}</div><p class="note">Orientacyjne informacje o produktach, nie ocena potrzeb żywieniowych.</p><button class="primary" data-action="editMeal" data-id="${esc(m.id)}">Edytuj posiłek</button>${validThumb(m.photo)?`<button class="secondary" data-action="removePhoto" data-id="${esc(m.id)}">Usuń tylko zdjęcie</button>`:''}</div>`)}
 document.addEventListener('input',e=>{if(e.target.id==='ving')updateVisionNutrients();if(e.target.id==='search'){query=e.target.value;limit=24;renderResults()}if(e.target.id==='ingredients')ingredients=e.target.value;if(e.target.id==='photoName')photoName=e.target.value});document.addEventListener('change',e=>{if(e.target.id==='libraryMode'){libraryMode=e.target.value;limit=24;renderResults()}if(e.target.id==='librarySort'){librarySort=e.target.value;limit=24;renderResults()}if(['vcamera','vgallery'].includes(e.target.id)){const f=e.target.files[0];e.target.value='';if(f)void readVision(f)}if(e.target.id==='pseason'){store.profile.season=e.target.value;save();theme()}if(e.target.id==='ptheme'){store.profile.theme=e.target.value;save();theme()}});$('#avatar').onclick=()=>go('profile');
 document.addEventListener('click',e=>{const b=e.target.closest('button,[data-action="outside"]');if(!b)return;if(b.dataset.go){if(b.dataset.go==='vision'){return go('vision')}return go(b.dataset.go)}if(b.dataset.date){selected=b.dataset.date;month=parse(selected);return render()}if(b.dataset.filter){filter=b.dataset.filter;limit=24;return render()}let a=b.dataset.action,id=b.dataset.id,x=id?item(id):null;switch(a){case 'productOpen':productOpen();break;case 'productDetail':productDetail(Number(b.dataset.index));break;case 'productSave':{let p=productRows[Number(b.dataset.index)];if(p)add({name:p.name,ingredients:p.ingredients,slot:$('#productSlot').value,icon:'🍽️',productCode:p.code,productBrand:p.brand});break}case 'logout':void logout();break;case 'deleteAccount':modal('Usuń konto',`<div class="stack"><p>Usunie konto i cały dziennik z serwera. Operacji nie można cofnąć.</p><label>Potwierdź hasłem<input type="password" id="deletePassword" autocomplete="current-password"></label><button class="secondary danger" data-action="confirmDeleteAccount">Usuń konto na zawsze</button></div>`);break;case 'confirmDeleteAccount':{const pw=$('#deletePassword').value;void (async()=>{try{const r=await fetch('/api/delete-account',{method:'POST',headers:{'Content-Type':'application/json','X-Nutrio-Account':accountId},body:JSON.stringify({password:pw})});const j=await r.json();if(!r.ok)throw Error(j.error);dirty=false;location.replace('/login')}catch(e){toast(e.message)}})();break}case 'seasonBrowse':filter=['christmas','spring'].includes(seasonInfo()[0])?'Świąteczne':'Przepisy';query='';limit=24;go('library');break;
