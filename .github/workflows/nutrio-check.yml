@@ -30,6 +30,8 @@ jobs:
               errors=[]
               page.on('pageerror',lambda e: errors.append(str(e)))
               page.goto('http://127.0.0.1:8765/index.html')
+              page.wait_for_selector('.dashboard-add')
+              assert page.locator('.fallback').count()==0
               page.wait_for_selector('#nav button')
               for route in ['library','vision','calendar','profile','home']:
                   page.locator('#nav [data-go="'+route+'"]').click()
@@ -42,6 +44,9 @@ jobs:
               page.locator('[data-action="close"]').click()
               page.clock.install(time=__import__('datetime').datetime(2026,12,31,12,0,0))
               page.reload()
+              assert page.locator('.holiday-lights').is_visible()
+              assert page.locator('.snow-trim').is_visible()
+              assert page.evaluate("getComputedStyle(document.querySelector('.hero') || document.body,'::after').content") in ('none','normal')
               page.locator('[data-action="christmasEvent"]').click()
               assert page.locator('[role="dialog"] [data-action="detail"]').count()==8
               page.locator('[role="dialog"] [data-action="detail"]').first.click()
@@ -50,6 +55,8 @@ jobs:
               page.clock.set_fixed_time(__import__('datetime').datetime(2027,1,1,12,0,0))
               page.reload()
               assert page.locator('[data-action="christmasEvent"]').count()==0
+              assert not page.locator('.holiday-lights').is_visible()
+              assert not page.locator('.snow-trim').is_visible()
               page.locator('#nav [data-go="library"]').click()
               print('PASS: Academy, Christmas recipes and event expiry on January 1')
               page.fill('#search','kurczak')
