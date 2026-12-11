@@ -74,8 +74,12 @@ jobs:
               import base64
               page.locator('#vgallery').set_input_files({'name':'test.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(data)})
               page.wait_for_function("document.querySelector('#vpreview img')!==null")
+              assert page.locator('#vanalyze').is_enabled()
+              assert not page.locator('#vconsent').count()
+              assert page.locator('#vnutri').get_by_text('Informacje o składnikach odżywczych').is_visible()
               page.fill('#vname','Posiłek testowy')
               page.fill('#ving','Pomidor, pieczywo')
+              assert page.locator('#vnutri .tag').count()>0
               page.check('#vkeep')
               page.click('[data-action="visionSave"]')
               assert page.get_by_text('Posiłek testowy',exact=True).count()>0
@@ -100,30 +104,49 @@ jobs:
       fail-fast: false
       matrix:
         model: [food, wide]
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install playwright
-      - run: python -m playwright install --with-deps chromium
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - name: Run real model inference (no mock)
         env:
           NUTRIO_MODEL: ${{ matrix.model }}
+          NUTRIO_ENGINE: ${{ matrix.engine }}
         run: |
           python -m http.server 8766 --bind 127.0.0.1 >/tmp/nutrio-http.log 2>&1 &
           python - <<'PY'
           import os
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
-              b=p.chromium.launch()
-              page=b.new_page(viewport={'width':390,'height':844})
+              b=getattr(p,os.environ['NUTRIO_ENGINE']).launch()
+              page=b.new_page(viewport={'width':390,'height':844},has_touch=True)
               page.on('console',lambda msg: print('browser:',msg.text[:250]) if msg.type in ('error','warning') else None)
               page.on('pageerror',lambda e: print('pageerror:',str(e)[:250]))
-              page.goto('http://127.0.0.1:8766/diagnostics.html')
-              page.click('#'+os.environ['NUTRIO_MODEL'])
-              page.wait_for_function("['ok','fail'].includes(document.getElementById('vision').dataset.state)",timeout=380000)
-              print('MODEL RESULT:',os.environ['NUTRIO_MODEL'],page.locator('#vision').inner_text())
-              assert page.locator('#vision').get_attribute('data-state')=='ok'
+              page.goto('http://127.0.0.1:8766/index.html')
+              page.locator('[data-action="visionOpen"]').first.click()
+              import base64
+              data=page.evaluate("""() => {let c=document.createElement('canvas');c.width=c.height=224;let x=c.getContext('2d');x.fillStyle='#ffcc77';x.fillRect(0,0,224,224);return c.toDataURL('image/jpeg').split(',')[1]}""")
+              page.locator('#vgallery').set_input_files({'name':'test.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(data)})
+              page.wait_for_function("document.querySelector('#vpreview img')!==null")
+              page.locator('.vision-advanced summary').click()
+              page.select_option('#vmodel',os.environ['NUTRIO_MODEL'])
+              page.locator('.vision-advanced summary').click()
+              page.click('#vanalyze')
+              page.wait_for_function("!document.getElementById('vanalyze').disabled && ['ready','error'].includes(document.getElementById('vstatus').dataset.state)",timeout=380000)
+              print('MODEL RESULT:',os.environ['NUTRIO_ENGINE'],os.environ['NUTRIO_MODEL'],page.locator('#vstatus').inner_text())
+              assert page.locator('#vstatus').get_attribute('data-state')=='ready'
+              assert page.locator('#vchoices button').count()>0
+              page.locator('#vchoices button').first.click()
+              assert page.locator('#vname').input_value()
+              page.fill('#ving','pomidor, pieczywo')
+              assert page.locator('#vnutri .tag').count()>0
+              page.check('#vkeep')
+              page.click('[data-action="visionSave"]')
+              assert page.locator('.meal img').count()>0
+              print('PASS: photo to model, selection, ingredients and diary thumbnail')
               b.close()
           PY
