@@ -9,7 +9,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,8 +48,22 @@ jobs:
                   page.click('[data-action="productSave"]')
               else:
                   assert page.locator('#productResults a').count()>0
+              assert count>0, 'Live barcode lookup returned no product'
               assert not errors,errors
-              print('PASS: navigation, library and product lookup response handling')
+              print('PASS: navigation, library and live product lookup')
+              page.locator('#nav [data-go="vision"]').click()
+              page.locator('[data-action="visionOpen"]').first.click()
+              data=page.evaluate("""() => {let c=document.createElement('canvas');c.width=c.height=224;let x=c.getContext('2d');x.fillStyle='#ffcc77';x.fillRect(0,0,224,224);return c.toDataURL('image/jpeg').split(',')[1]}""")
+              import base64
+              page.locator('#vgallery').set_input_files({'name':'test.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(data)})
+              page.wait_for_function("document.querySelector('#vpreview img')!==null")
+              page.fill('#vname','Posiłek testowy')
+              page.fill('#ving','Pomidor, pieczywo')
+              page.check('#vkeep')
+              page.click('[data-action="visionSave"]')
+              assert page.get_by_text('Posiłek testowy',exact=True).count()>0
+              assert not errors,errors
+              print('PASS: actual image decoding, thumbnail and diary save')
               page.goto('http://127.0.0.1:8765/diagnostics.html')
               page.wait_for_function("document.getElementById('files').dataset.state!=='pending' && !!document.getElementById('files').dataset.state")
               assert page.locator('#files').get_attribute('data-state')=='ok'
@@ -57,6 +71,42 @@ jobs:
               page.wait_for_function("document.getElementById('products').disabled===false",timeout=60000)
               print(page.locator('#barcode').inner_text())
               print(page.locator('#search').inner_text())
+              assert page.locator('#barcode').get_attribute('data-state')=='ok'
+              assert page.locator('#search').get_attribute('data-state')=='ok'
               assert not errors,errors
+              b.close()
+          PY
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [food, wide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Run real model inference (no mock)
+        env:
+          NUTRIO_MODEL: ${{ matrix.model }}
+        run: |
+          python -m http.server 8766 --bind 127.0.0.1 >/tmp/nutrio-http.log 2>&1 &
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch()
+              page=b.new_page(viewport={'width':390,'height':844})
+              page.on('console',lambda msg: print('browser:',msg.text[:250]) if msg.type in ('error','warning') else None)
+              page.on('pageerror',lambda e: print('pageerror:',str(e)[:250]))
+              page.goto('http://127.0.0.1:8766/diagnostics.html')
+              page.click('#'+os.environ['NUTRIO_MODEL'])
+              page.wait_for_function("['ok','fail'].includes(document.getElementById('vision').dataset.state)",timeout=380000)
+              print('MODEL RESULT:',os.environ['NUTRIO_MODEL'],page.locator('#vision').inner_text())
+              assert page.locator('#vision').get_attribute('data-state')=='ok'
               b.close()
           PY
