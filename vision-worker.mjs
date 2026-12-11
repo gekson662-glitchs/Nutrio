@@ -8,11 +8,11 @@ self.onmessage=async({data})=>{
  running=true;let classifier;
  try{
   self.postMessage({id,type:'loading'});
-  const {pipeline,env}=await import(LIBRARY);env.allowLocalModels=false;env.useBrowserCache=true;env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
+  const {pipeline,env,RawImage}=await import(LIBRARY);env.allowLocalModels=false;env.useBrowserCache=true;env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
   const wide=mode==='wide';
-  classifier=await pipeline(wide?'zero-shot-image-classification':'image-classification',wide?'Xenova/clip-vit-base-patch32':'onnx-community/swin-finetuned-food101-ONNX',{device:'wasm',dtype:'q8',...(wide?{}:{revision:'e5e50bf'}),progress_callback:p=>{if(p.status==='progress'&&p.file?.endsWith('.onnx'))self.postMessage({id,type:'download',percent:Math.round(p.progress||0)});else if(p.status==='ready')self.postMessage({id,type:'ready'})}});
+  classifier=await pipeline(wide?'zero-shot-image-classification':'image-classification',wide?'Xenova/clip-vit-base-patch32':'onnx-community/swin-finetuned-food101-ONNX',{device:'wasm',dtype:'q8',...(wide?{}:{revision:'e5e50bfc6425aa546f3b4421ca8bd79d0dd610b8'}),progress_callback:p=>{if(p.status==='progress'&&p.file?.endsWith('.onnx'))self.postMessage({id,type:'download',percent:Math.round(p.progress||0)});else if(p.status==='ready')self.postMessage({id,type:'ready'})}});
   self.postMessage({id,type:'analyzing'});
-  const url=URL.createObjectURL(image);let out;try{out=wide?await classifier(url,Object.keys(wideLabels)):await classifier(url,{topk:5})}finally{URL.revokeObjectURL(url)}
+  const bitmap=await RawImage.fromBlob(image);const out=wide?await classifier(bitmap,Object.keys(wideLabels)):await classifier(bitmap,{topk:5});
   const rows=out.filter(x=>typeof x.label==='string'&&Number.isFinite(x.score)).slice(0,5).map(x=>({label:wide?wideLabels[x.label]||x.label:x.label,score:x.score}));if(!rows.length)throw Error('Empty prediction');self.postMessage({id,type:'result',rows});
- }catch{self.postMessage({id,type:'error'})}finally{try{await classifier?.dispose()}catch{}running=false}
+ }catch(e){const reason=String(e?.message||e).replace(/https?:\/\/[^\s]+/g,'[adres pliku]').slice(0,240);self.postMessage({id,type:'error',reason})}finally{try{await classifier?.dispose()}catch{}running=false}
 };
